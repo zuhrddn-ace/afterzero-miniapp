@@ -1,1 +1,188 @@
-<h1>AFTERZERO</h1>
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AFTERZERO — Bunker Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: #0b101b;
+      color: #eef3ff;
+      padding: 16px;
+    }
+    .card {
+      background: #141c2f;
+      border: 1px solid #263454;
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .top-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stat {
+      background: #141c2f;
+      border: 1px solid #263454;
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat-val { font-size: 18px; font-weight: 700; color: #5eead4; }
+    .stat-lbl { font-size: 12px; color: #9fb0d0; }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .muted { color: #9fb0d0; font-size: 13px; }
+    .game-box { text-align: center; }
+    .big-num { font-size: 32px; font-weight: 800; color: #fbbf24; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row">
+      <div>
+        <h2 style="margin:0 0 4px 0;">AFTERZERO</h2>
+        <div class="muted" id="player-info">Komandir: Mehmon</div>
+      </div>
+      <button onclick="resetDemo()">Qayta boshlash</button>
+    </div>
+  </div>
+
+  <div class="top-bar">
+    <div class="stat">
+      <div class="stat-val" id="energy">100</div>
+      <div class="stat-lbl">Energiya</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="materials">250</div>
+      <div class="stat-lbl">Materiallar</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="intel">10</div>
+      <div class="stat-lbl">Razvedka</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <strong>Generator (Daraja <span id="gen-lvl">1</span>)</strong>
+        <div class="muted">Har bosishda +15 Energiya beradi</div>
+      </div>
+      <button onclick="collectEnergy()">+15 Energiya</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <strong>Ombor / Ustaxona (Daraja <span id="mat-lvl">1</span>)</strong>
+        <div class="muted">Narxi: <span id="upg-cost">100</span> Material • +25 Material beradi</div>
+      </div>
+      <button onclick="upgradeWorkshop()">Yangilash</button>
+    </div>
+  </div>
+
+  <div class="card game-box">
+    <strong>Tezkor Sinov (100 Seconds Mini-Test)</strong>
+    <div class="muted">3 soniya ichida tugmani bosib, +20 Razvedka oling</div>
+    <div class="big-num" id="timer-txt">Tayyor</div>
+    <button id="mission-btn" onclick="startOrClickMission()">Sinovni boshlash</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (u && u.first_name) {
+        document.getElementById('player-info').textContent = 'Komandir: ' + u.first_name;
+      }
+    }
+
+    const KEY = 'afterzero_v1_state';
+    const defaultState = { energy: 100, materials: 250, intel: 10, genLvl: 1, matLvl: 1 };
+    let state = JSON.parse(localStorage.getItem(KEY) || 'null') || { ...defaultState };
+    let missionActive = false;
+    let missionTimeout = null;
+
+    function saveAndRender() {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      const cost = 100 * state.matLvl;
+      document.getElementById('energy').textContent = state.energy;
+      document.getElementById('materials').textContent = state.materials;
+      document.getElementById('intel').textContent = state.intel;
+      document.getElementById('gen-lvl').textContent = state.genLvl;
+      document.getElementById('mat-lvl').textContent = state.matLvl;
+      document.getElementById('upg-cost').textContent = cost;
+    }
+
+    function collectEnergy() {
+      state.energy += 15 * state.genLvl;
+      saveAndRender();
+    }
+
+    function upgradeWorkshop() {
+      const cost = 100 * state.matLvl;
+      if (state.materials < cost) {
+        alert('Materiallar yetarli emas! Avval sinov yoki boshqa amal bajaring.');
+        return;
+      }
+      state.materials -= cost;
+      state.matLvl += 1;
+      state.materials += 25 * state.matLvl;
+      saveAndRender();
+    }
+
+    function startOrClickMission() {
+      const btn = document.getElementById('mission-btn');
+      const txt = document.getElementById('timer-txt');
+      if (!missionActive) {
+        missionActive = true;
+        txt.textContent = 'BOSING! (3s)';
+        btn.textContent = 'Signalni ushlash!';
+        missionTimeout = setTimeout(() => {
+          missionActive = false;
+          txt.textContent = 'Vaqt tugadi';
+          btn.textContent = 'Qayta urinish';
+        }, 3000);
+      } else {
+        clearTimeout(missionTimeout);
+        missionActive = false;
+        state.intel += 20;
+        state.materials += 40;
+        txt.textContent = 'Muvaffaqiyat! +20 Razvedka';
+        btn.textContent = 'Yana sinash';
+        saveAndRender();
+      }
+    }
+
+    function resetDemo() {
+      state = { ...defaultState };
+      saveAndRender();
+    }
+
+    saveAndRender();
+  </script>
+</body>
+</html>
